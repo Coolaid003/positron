@@ -7,7 +7,7 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, List, Optional, Set
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from positron._vendor.pydantic import BaseModel
 from positron.utils import JsonData, JsonRecord
@@ -142,3 +142,18 @@ def percent_difference(actual: float, expected: float) -> float:
 
 def dummy_rpc_request(*args):
     return json_rpc_request(*args, comm_id="dummy_comm_id")
+
+
+@contextmanager
+def patch_positron_execute_request(shell, positron: dict | None = None):
+    """Patch the shell's get_parent to return a message with the given positron dict."""
+    positron = positron or {}
+    parent = {"content": {"positron": positron}}
+    with patch.object(shell.kernel, "get_parent", return_value=parent):
+        yield
+
+
+def run_with_metadata(shell, code: str, positron: dict | None = None):
+    """Run a cell with the given positron metadata."""
+    with patch_positron_execute_request(shell, positron):
+        return shell.run_cell(code).raise_error()

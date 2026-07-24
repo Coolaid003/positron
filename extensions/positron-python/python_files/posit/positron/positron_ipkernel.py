@@ -781,6 +781,18 @@ class PositronIPKernelApp(IPKernelApp):
         self.control_thread.join = with_logging(self.control_thread.join)
         return result
 
+    def init_extensions(self):
+        # Include Positron built-in extensions in default_extensions, which:
+        # 1. Always loads, regardless of user config, and
+        # 2. Loads before user-configured extensions.
+        self.default_extensions = [
+            # Parent default_extensions.
+            *self.default_extensions,
+            # Positron built-in extensions.
+            "positron.extensions.figure_sizing",
+        ]
+        super().init_extensions()
+
     def init_gui_pylab(self):
         # Enable the Positron matplotlib backend if we're not in a notebook.
         # If we're in a notebook, use IPython's default backend via the super() call below.
