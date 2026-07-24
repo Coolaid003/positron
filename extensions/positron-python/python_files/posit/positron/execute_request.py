@@ -58,6 +58,14 @@ class PositronExecuteRequest(BaseModel):
         None, description="Output area device pixel ratio, e.g. 1.0 or 2.0"
     )
 
+    @property
+    def figure_size(self) -> Optional[tuple[float, float]]:
+        """Requested figure size in inches."""
+        width, height = self.fig_width, self.fig_height
+        if width is not None and height is not None and width > 0 and height > 0:
+            return (width, height)
+        return None
+
     @classmethod
     def from_message(cls, message: dict) -> "PositronExecuteRequest":
         """Parse from a Jupyter shell message."""

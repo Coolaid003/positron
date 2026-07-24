@@ -3,6 +3,8 @@
 # Licensed under the Elastic License 2.0. See LICENSE.txt for license information.
 #
 
+import pytest
+
 from positron.execute_request import PositronExecuteRequest
 
 
@@ -125,3 +127,26 @@ def test_unknown_keys_are_ignored() -> None:
     meta = PositronExecuteRequest.from_message(message)
 
     assert meta.fig_width == 6.4
+
+
+@pytest.mark.parametrize(
+    ("meta", "expected_figure_size"),
+    [
+        # Both dimensions present and positive -> (width, height)
+        ({"fig-width": 8, "fig-height": 4}, (8.0, 4.0)),
+        # Missing dimension -> None
+        ({"fig-width": 8}, None),
+        ({"fig-height": 4}, None),
+        # Non-positive dimension -> None
+        ({"fig-width": 0, "fig-height": 4}, None),
+        ({"fig-width": 3, "fig-height": -4}, None),
+        # Non-numeric dimension -> None
+        ({"fig-width": "8", "fig-height": 4}, None),
+        ({"fig-width": 3, "fig-height": "4"}, None),
+    ],
+)
+def test_figure_size_both_positive(meta, expected_figure_size) -> None:
+    """Both dimensions present and positive -> (width, height)."""
+    meta = PositronExecuteRequest.from_message({"content": {"positron": meta}})
+
+    assert meta.figure_size == expected_figure_size
