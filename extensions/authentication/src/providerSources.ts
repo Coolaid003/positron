@@ -3,7 +3,6 @@
  *  Licensed under the Elastic License 2.0. See LICENSE.txt for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import * as vscode from 'vscode';
 import * as positron from 'positron';
 import {
 	ANTHROPIC_AUTH_PROVIDER_ID,
@@ -17,11 +16,10 @@ import {
 	POSIT_AUTH_PROVIDER_ID,
 } from './constants';
 import { getConfiguredSnowflakeAccount } from './credentials/snowflake';
+import { getCachedProvider } from './providerCatalog';
 
-function getSavedBaseUrl(configSection: string, fallback?: string): string | undefined {
-	return vscode.workspace
-		.getConfiguration(`authentication.${configSection}`)
-		.get<string>('baseUrl') || fallback;
+function getSavedBaseUrl(catalogId: string | undefined, fallback?: string): string | undefined {
+	return (catalogId && getCachedProvider(catalogId)?.connection.baseUrl) || fallback;
 }
 
 export interface ProviderMetadata {
@@ -36,6 +34,8 @@ export interface ProviderMetadata {
 	 * false, not by status.
 	 */
 	status?: 'preview' | 'experimental';
+	/** Provider id in the resolved catalog (providers.json); undefined for providers with no catalog entry. */
+	readonly catalogId?: string;
 }
 
 export const PROVIDER_METADATA: Record<string, ProviderMetadata> = {
@@ -43,61 +43,72 @@ export const PROVIDER_METADATA: Record<string, ProviderMetadata> = {
 		id: ANTHROPIC_AUTH_PROVIDER_ID,
 		displayName: 'Anthropic',
 		settingName: 'anthropic',
+		catalogId: 'anthropic',
 	},
 	positAI: {
 		id: POSIT_AUTH_PROVIDER_ID,
 		displayName: 'Posit AI',
 		settingName: 'positAI',
+		catalogId: 'positai',
 	},
 	amazonBedrock: {
 		id: AWS_AUTH_PROVIDER_ID,
 		displayName: 'Amazon Bedrock',
 		settingName: 'amazonBedrock',
+		catalogId: 'bedrock',
 	},
 	foundry: {
 		id: FOUNDRY_AUTH_PROVIDER_ID,
 		displayName: 'Microsoft Foundry',
-		settingName: 'msFoundry'
+		settingName: 'msFoundry',
+		catalogId: 'ms-foundry',
 	},
 	snowflake: {
 		id: 'snowflake-cortex',
 		displayName: 'Snowflake Cortex',
 		settingName: 'snowflakeCortex',
+		catalogId: 'snowflake-cortex',
 	},
 	openai: {
 		id: OPENAI_AUTH_PROVIDER_ID,
 		displayName: 'OpenAI',
 		settingName: 'openAI',
+		catalogId: 'openai',
 	},
 	google: {
 		id: GEMINI_AUTH_PROVIDER_ID,
 		displayName: 'Google Gemini',
 		settingName: 'google',
 		status: 'experimental',
+		catalogId: 'gemini',
 	},
 	geap: {
 		id: GOOGLE_CLOUD_AUTH_PROVIDER_ID,
 		displayName: 'Gemini Enterprise Agent Platform',
 		settingName: 'googleVertex',
 		status: 'experimental',
+		catalogId: 'google-vertex',
 	},
 	copilot: {
 		id: 'copilot-auth',
 		displayName: 'GitHub Copilot',
 		settingName: 'githubCopilot',
 		status: 'preview',
+		catalogId: 'copilot',
 	},
 	customProvider: {
 		id: CUSTOM_PROVIDER_AUTH_PROVIDER_ID,
 		displayName: 'Custom Provider',
 		settingName: 'customProvider',
 		status: 'experimental',
+		catalogId: 'openai-compatible',
 	},
 	deepseek: {
 		id: DEEPSEEK_AUTH_PROVIDER_ID,
 		displayName: 'DeepSeek',
 		settingName: 'deepseek',
 		status: 'experimental',
+		catalogId: 'deepseek',
 	},
 };
 
@@ -115,7 +126,7 @@ export function getProviderSources(): positron.ai.LanguageModelSource[] {
 			supportedOptions: ['apiKey', 'baseUrl', 'autoconfigure'],
 			defaults: {
 				model: 'claude-sonnet-4-latest',
-				baseUrl: getSavedBaseUrl('anthropic', 'https://api.anthropic.com'),
+				baseUrl: getSavedBaseUrl(PROVIDER_METADATA.anthropic.catalogId, 'https://api.anthropic.com'),
 				toolCalls: true,
 				autoconfigure: {
 					type: positron.ai.LanguageModelAutoconfigureType.EnvVariable,
@@ -149,7 +160,7 @@ export function getProviderSources(): positron.ai.LanguageModelSource[] {
 			supportedOptions: ['apiKey', 'baseUrl', 'toolCalls'],
 			defaults: {
 				model: 'model-router',
-				baseUrl: getSavedBaseUrl('foundry'),
+				baseUrl: getSavedBaseUrl(PROVIDER_METADATA.foundry.catalogId),
 				toolCalls: true,
 			},
 		},
@@ -161,7 +172,9 @@ export function getProviderSources(): positron.ai.LanguageModelSource[] {
 				model: 'claude-4-sonnet',
 				// baseUrl holds the bare account, not a URL: the Cortex URL is
 				// derived from the account. Don't make it a saved setting (#13750).
-				baseUrl: getConfiguredSnowflakeAccount(),
+				baseUrl: getConfiguredSnowflakeAccount(
+					getCachedProvider(PROVIDER_METADATA.snowflake.catalogId!)?.connection.snowflake
+				),
 				toolCalls: true,
 				autoconfigure: {
 					type: positron.ai.LanguageModelAutoconfigureType.Custom,
@@ -176,7 +189,7 @@ export function getProviderSources(): positron.ai.LanguageModelSource[] {
 			supportedOptions: ['apiKey', 'baseUrl', 'toolCalls'],
 			defaults: {
 				model: 'openai',
-				baseUrl: getSavedBaseUrl('openai-api', 'https://api.openai.com/v1'),
+				baseUrl: getSavedBaseUrl(PROVIDER_METADATA.openai.catalogId, 'https://api.openai.com/v1'),
 				toolCalls: true,
 			},
 		},
@@ -186,7 +199,10 @@ export function getProviderSources(): positron.ai.LanguageModelSource[] {
 			supportedOptions: ['baseUrl', 'apiKey'],
 			defaults: {
 				model: 'gemini-2.5-flash',
-				baseUrl: getSavedBaseUrl('google', 'https://generativelanguage.googleapis.com/v1beta'),
+				baseUrl: getSavedBaseUrl(
+					PROVIDER_METADATA.google.catalogId,
+					'https://generativelanguage.googleapis.com/v1beta'
+				),
 				apiKey: undefined,
 				toolCalls: true,
 			},
@@ -203,7 +219,7 @@ export function getProviderSources(): positron.ai.LanguageModelSource[] {
 				: ['baseUrl', 'toolCalls'],
 			defaults: {
 				model: 'gemini-2.5-flash',
-				baseUrl: getSavedBaseUrl('googleVertex', 'https://aiplatform.googleapis.com'),
+				baseUrl: getSavedBaseUrl(PROVIDER_METADATA.geap.catalogId, 'https://aiplatform.googleapis.com'),
 				toolCalls: true,
 				...(geapFromEnv && {
 					autoconfigure: {
@@ -233,7 +249,10 @@ export function getProviderSources(): positron.ai.LanguageModelSource[] {
 			supportedOptions: ['apiKey', 'baseUrl', 'toolCalls'],
 			defaults: {
 				model: 'openai-compatible',
-				baseUrl: getSavedBaseUrl('openai-compatible', 'https://localhost:1337/v1'),
+				baseUrl: getSavedBaseUrl(
+					PROVIDER_METADATA.customProvider.catalogId,
+					'https://localhost:1337/v1'
+				),
 				toolCalls: true,
 			},
 		},
@@ -243,7 +262,7 @@ export function getProviderSources(): positron.ai.LanguageModelSource[] {
 			supportedOptions: ['apiKey', 'baseUrl', 'autoconfigure'],
 			defaults: {
 				model: 'deepseek-chat',
-				baseUrl: getSavedBaseUrl('deepseek-api', 'https://api.deepseek.com'),
+				baseUrl: getSavedBaseUrl(PROVIDER_METADATA.deepseek.catalogId, 'https://api.deepseek.com'),
 				toolCalls: true,
 				autoconfigure: {
 					type: positron.ai.LanguageModelAutoconfigureType.EnvVariable,
